@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Terminal, Copy, Check, Code2, Zap, AlertCircle, Loader2 } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL as string;
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string) || 'https://<your-api-host>/functions/v1/api';
+const HAS_API_BASE = Boolean(import.meta.env.VITE_API_BASE_URL);
 
 const SAMPLE_BODY = {
   cart_value: 2499,
@@ -49,6 +50,11 @@ export function ApiSandbox() {
 
 
   useEffect(() => {
+    if (!HAS_API_BASE) {
+      setResponse('VITE_API_BASE_URL is not configured in this local environment.');
+      setResponseStatus('error');
+      return;
+    }
     let cancelled = false;
     setResponseStatus('loading');
     fetch(`${API_BASE}/api/predict`, {
@@ -93,7 +99,7 @@ export function ApiSandbox() {
                   key={t}
                   onClick={() => setTab(t)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                    tab === t ? 'bg-brand-500 text-ink-950' : 'text-ink-400 hover:text-ink-200 hover:bg-ink-800'
+                    tab === t ? 'bg-[#0f766e] text-white dark:bg-[#2dd4bf] dark:text-[#0d1117]' : 'text-ink-400 hover:text-ink-200 hover:bg-ink-800'
                   }`}
                 >
                   {t === 'curl' ? 'cURL' : t === 'js' ? 'JavaScript' : 'Python'}

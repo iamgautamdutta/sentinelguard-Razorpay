@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/store.ts","./src/types.ts","./src/vite-env.d.ts","./src/components/paymentmodal.tsx","./src/components/ui.tsx","./src/views/apisandbox.tsx","./src/views/batchsim.tsx","./src/views/landing.tsx","./src/views/livedemo.tsx","./src/views/optimizer.tsx"],"version":"5.9.3"}

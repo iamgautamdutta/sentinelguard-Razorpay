@@ -176,7 +176,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="absolute inset-0 bg-[#141619]/55 backdrop-blur-[2px]" onClick={onClose} />
       <div className="relative sg-sheet rounded-xl w-full max-w-md p-6 animate-slide-up">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-ink-100">{title}</h3>

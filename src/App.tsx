@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Sun, Moon } from 'lucide-react';
-import { checkHealth } from './api';
+import { checkHealth, type HealthStatus } from './api';
 import { Landing } from './views/Landing';
 import { LiveDemo } from './views/LiveDemo';
 import { Optimizer } from './views/Optimizer';
@@ -16,9 +16,18 @@ const NAV: { id: Exclude<View, 'home'>; label: string }[] = [
   { id: 'api', label: 'API Sandbox' },
 ];
 
+const HASH_VIEWS = new Set<View>(['home', 'demo', 'optimizer', 'batch', 'api']);
+
+function readInitialView(): View {
+  if (typeof window === 'undefined') return 'home';
+  const raw = window.location.hash.replace(/^#/, '') as View;
+  return HASH_VIEWS.has(raw) ? raw : 'home';
+}
+
 export default function App() {
-  const [view, setView] = useState<View>('home');
+  const [view, setView] = useState<View>(readInitialView);
   const [engineOnline, setEngineOnline] = useState<boolean | null>(null);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('sg-theme');
@@ -35,23 +44,27 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    const onHashChange = () => setView(readInitialView());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
-    checkHealth()
-      .then(() => {
-        if (!cancelled) setEngineOnline(true);
-      })
-      .catch(() => {
-        if (!cancelled) setEngineOnline(false);
-      });
-    const interval = setInterval(() => {
+    const poll = () => {
       checkHealth()
-        .then(() => {
-          if (!cancelled) setEngineOnline(true);
+        .then((data) => {
+          if (!cancelled) {
+            setEngineOnline(true);
+            setHealth(data);
+          }
         })
         .catch(() => {
           if (!cancelled) setEngineOnline(false);
         });
-    }, 30000);
+    };
+    poll();
+    const interval = setInterval(poll, 30000);
     return () => {
       cancelled = true;
       clearInterval(interval);
@@ -60,6 +73,11 @@ export default function App() {
 
   function navigateTo(next: View) {
     setView(next);
+    if (typeof window !== 'undefined') {
+      const nextHash = next === 'home' ? '' : `#${next}`;
+      if (nextHash) window.history.replaceState(null, '', nextHash);
+      else window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -192,7 +210,7 @@ export default function App() {
 
       {/* Main */}
       {view === 'home' ? (
-        <Landing onNavigate={navigateTo} />
+        <Landing onNavigate={navigateTo} health={health} />
       ) : (
         <main className="mx-auto max-w-6xl px-5 py-9 sm:px-8">
           <div className="border-b border-ink-800 pb-6">

@@ -140,7 +140,7 @@ export function LiveDemo() {
                 <button
                   onClick={() => setOrder({ ...order, is_new_customer: true })}
                   className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                    order.is_new_customer ? 'bg-brand-500 text-ink-950' : 'bg-ink-800 text-ink-400 hover:text-ink-200'
+                    order.is_new_customer ? 'bg-[#0f766e] text-white dark:bg-[#2dd4bf] dark:text-[#0d1117]' : 'bg-ink-800 text-ink-400 hover:text-ink-200'
                   }`}
                 >
                   New Customer
@@ -148,7 +148,7 @@ export function LiveDemo() {
                 <button
                   onClick={() => setOrder({ ...order, is_new_customer: false })}
                   className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                    !order.is_new_customer ? 'bg-brand-500 text-ink-950' : 'bg-ink-800 text-ink-400 hover:text-ink-200'
+                    !order.is_new_customer ? 'bg-[#0f766e] text-white dark:bg-[#2dd4bf] dark:text-[#0d1117]' : 'bg-ink-800 text-ink-400 hover:text-ink-200'
                   }`}
                 >
                   Repeat Customer
@@ -203,7 +203,7 @@ export function LiveDemo() {
                     onClick={() => setOrder({ ...order, category: c })}
                     className={`px-3 py-2 rounded-lg text-xs font-medium capitalize transition-all ${
                       order.category === c
-                        ? 'bg-brand-500 text-ink-950'
+                        ? 'bg-[#0f766e] text-white dark:bg-[#2dd4bf] dark:text-[#0d1117]'
                         : 'bg-ink-800 text-ink-400 hover:text-ink-200'
                     }`}
                   >
@@ -223,7 +223,7 @@ export function LiveDemo() {
                     onClick={() => setOrder({ ...order, payment_method_chosen: m })}
                     className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
                       order.payment_method_chosen === m
-                        ? 'bg-brand-500 text-ink-950'
+                        ? 'bg-[#0f766e] text-white dark:bg-[#2dd4bf] dark:text-[#0d1117]'
                         : 'bg-ink-800 text-ink-400 hover:text-ink-200'
                     }`}
                   >

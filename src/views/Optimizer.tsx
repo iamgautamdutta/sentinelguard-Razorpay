@@ -109,7 +109,7 @@ export function Optimizer() {
             onClick={() => setScenario({ ...p, label: p.label })}
             className={`chip border transition-all hover:scale-105 ${
               scenario.label === p.label
-                ? 'border-brand-500/40 bg-brand-500/15 text-brand-300'
+                ? 'border-[#0f766e]/40 bg-[#0f766e]/15 text-[#0f766e] dark:border-[#2dd4bf]/40 dark:bg-[#2dd4bf]/15 dark:text-[#5eead4]'
                 : 'border-ink-700 bg-ink-800/50 text-ink-400 hover:text-ink-200'
             }`}
           >

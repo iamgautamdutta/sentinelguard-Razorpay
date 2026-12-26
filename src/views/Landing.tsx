@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Check } from 'lucide-react';
+import type { HealthStatus } from '../api';
 
 interface HeroScenario {
   id: string;
@@ -174,8 +175,10 @@ const TOOLS = [
 
 export function Landing({
   onNavigate,
+  health,
 }: {
   onNavigate: (view: 'demo' | 'optimizer' | 'batch' | 'api') => void;
+  health: HealthStatus | null;
 }) {
   const [selected, setSelected] = useState<string>('rural');
   const scenario = SCENARIOS.find((s) => s.id === selected) ?? SCENARIOS[0];
@@ -355,13 +358,27 @@ export function Landing({
         </div>
       </section>
 
-      {/* Facts Strip */}
+      {/* Facts Strip (live from /api/health when reachable) */}
       <section className="grid grid-cols-2 divide-y divide-ink-800 border-y border-ink-800 py-6 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {[
-          { value: 'LightGBM', label: 'Primary scoring model' },
-          { value: 'Tier 1–3', label: 'Indian PIN-code mapping' },
-          { value: '5 actions', label: 'Nuanced checkout routing' },
-          { value: 'OTP / UPI', label: 'Prepay conversion nudges' },
+          {
+            value: health ? `${(health.pr_auc * 100).toFixed(1)}%` : 'LightGBM',
+            label: health ? `PR-AUC (${health.model_version})` : 'Primary scoring model',
+          },
+          {
+            value: health ? `${(health.precision * 100).toFixed(1)}%` : 'Tier 1–3',
+            label: health ? 'Precision (live API)' : 'Indian PIN-code mapping',
+          },
+          {
+            value: health ? `${(health.recall * 100).toFixed(1)}%` : '5 actions',
+            label: health ? 'Recall (live API)' : 'Nuanced checkout routing',
+          },
+          {
+            value: health
+              ? `₹${Math.round(health.net_savings_per_1000_orders).toLocaleString('en-IN')}`
+              : 'OTP / UPI',
+            label: health ? 'Net savings / 1,000 orders' : 'Prepay conversion nudges',
+          },
         ].map((stat, idx) => (
           <div key={stat.label} className={idx === 0 ? 'py-2 sm:pr-6' : 'py-2 sm:px-6'}>
             <p className="font-mono text-xl font-semibold tracking-tight text-ink-100">
@@ -395,6 +412,72 @@ export function Landing({
               </div>
             </div>
           ))}
+        </div>
+
+        {/* Real Engineering Edge Case: rural_fallback_applied */}
+        <div className="mt-12 rounded-xl border border-ink-800 bg-ink-900 p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-ink-800 pb-5">
+            <div>
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#c2410c] dark:text-[#fb923c]">
+                Field edge case · found &amp; fixed
+              </p>
+              <h3 className="font-display mt-2 text-[1.65rem] leading-tight text-ink-100">
+                Why rural Indian addresses stopped getting flagged as gibberish
+              </h3>
+            </div>
+            <span className="rounded-md border border-[#99f6e4] bg-[#e6f4f1] px-2.5 py-1 font-mono text-[11px] font-medium text-[#0f766e] dark:border-[#2dd4bf]/30 dark:bg-[#2dd4bf]/15 dark:text-[#5eead4]">
+              rural_fallback_applied
+            </span>
+          </div>
+
+          <p className="mt-4 max-w-3xl text-[13.5px] leading-relaxed text-ink-400">
+            Addresses outside metro cities rarely have house numbers or formal street names. An
+            early heuristic scored{' '}
+            <span className="font-mono text-[12px] text-ink-200">
+              “Village Rampur, near Badi Masjid, Chowk”
+            </span>{' '}
+            the same as placeholder input like{' '}
+            <span className="font-mono text-[12px] text-ink-200">“xxxxx”</span> — unfairly pushing
+            Tier-3 COD buyers toward outright blocks. Adding a PIN-tier landmark fallback resolved
+            the false positive rate without loosening protection against gibberish.
+          </p>
+
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <div className="rounded-lg border border-danger-500/25 bg-danger-500/5 p-4">
+              <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-danger-400">
+                Before the fix
+              </p>
+              <p className="mt-1.5 font-mono text-[15px] font-semibold text-ink-100">
+                Address score: ~5 / 100
+              </p>
+              <p className="mt-1 text-[12.5px] text-ink-400">
+                Missing house number triggered a harsh penalty → pushed valid rural buyers toward{' '}
+                <strong className="text-ink-200">BLOCK_COD</strong>.
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#99f6e4] bg-[#e6f4f1]/60 p-4 dark:border-[#2dd4bf]/30 dark:bg-[#2dd4bf]/10">
+              <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#0f766e] dark:text-[#5eead4]">
+                After the fix
+              </p>
+              <p className="mt-1.5 font-mono text-[15px] font-semibold text-ink-100">
+                Address score: 70+ / 100
+              </p>
+              <p className="mt-1 text-[12.5px] text-ink-400">
+                Tier-3 landmark phrasing recognized → routed fairly to{' '}
+                <strong className="text-ink-200">MEDIUM risk</strong> (OTP / prepaid nudge) instead
+                of blocking.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('demo')}
+            className="mt-5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#c2410c] hover:underline dark:text-[#fb923c]"
+          >
+            Test the “Rural Buyer, Valid Address” preset in Live Demo
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       </section>
 
