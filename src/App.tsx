@@ -1,196 +1,265 @@
 import { useState, useEffect } from 'react';
-import { Shield, Zap, Calculator, Layers, Code2, Sun, Moon } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
 import { checkHealth } from './api';
+import { Landing } from './views/Landing';
 import { LiveDemo } from './views/LiveDemo';
 import { Optimizer } from './views/Optimizer';
 import { BatchSim } from './views/BatchSim';
 import { ApiSandbox } from './views/ApiSandbox';
 
-type View = 'demo' | 'optimizer' | 'batch' | 'api';
+type View = 'home' | 'demo' | 'optimizer' | 'batch' | 'api';
 
-const NAV: { id: View; label: string; icon: typeof Zap }[] = [
-  { id: 'demo', label: 'Live Demo', icon: Zap },
-  { id: 'optimizer', label: 'Cost-Benefit', icon: Calculator },
-  { id: 'batch', label: 'Batch Simulation', icon: Layers },
-  { id: 'api', label: 'API Sandbox', icon: Code2 },
+const NAV: { id: Exclude<View, 'home'>; label: string }[] = [
+  { id: 'demo', label: 'Live Demo' },
+  { id: 'optimizer', label: 'Cost-Benefit' },
+  { id: 'batch', label: 'Batch Simulation' },
+  { id: 'api', label: 'API Sandbox' },
 ];
 
 export default function App() {
-  const [view, setView] = useState<View>('demo');
+  const [view, setView] = useState<View>('home');
   const [engineOnline, setEngineOnline] = useState<boolean | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window !== 'undefined') {
-      return (localStorage.getItem('sg-theme') as 'dark' | 'light') || 'dark';
+      const saved = localStorage.getItem('sg-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
     }
-    return 'dark';
+    return 'light';
   });
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'light') root.classList.add('light');
-    else root.classList.remove('light');
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
     localStorage.setItem('sg-theme', theme);
   }, [theme]);
 
   useEffect(() => {
     let cancelled = false;
     checkHealth()
-      .then(() => { if (!cancelled) setEngineOnline(true); })
-      .catch(() => { if (!cancelled) setEngineOnline(false); });
+      .then(() => {
+        if (!cancelled) setEngineOnline(true);
+      })
+      .catch(() => {
+        if (!cancelled) setEngineOnline(false);
+      });
     const interval = setInterval(() => {
       checkHealth()
-        .then(() => { if (!cancelled) setEngineOnline(true); })
-        .catch(() => { if (!cancelled) setEngineOnline(false); });
+        .then(() => {
+          if (!cancelled) setEngineOnline(true);
+        })
+        .catch(() => {
+          if (!cancelled) setEngineOnline(false);
+        });
     }, 30000);
-    return () => { cancelled = true; clearInterval(interval); };
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
+  function navigateTo(next: View) {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   return (
-    <div className="min-h-screen bg-ink-950">
-      {/* Ambient glow */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-brand-500/5 blur-3xl" />
-        <div className="absolute top-1/2 -right-40 w-96 h-96 rounded-full bg-accent-500/5 blur-3xl" />
-      </div>
-
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-ink-800 bg-ink-950/80 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-brand-500/15 flex items-center justify-center border border-brand-500/30">
-                <Shield className="w-5 h-5 text-brand-400" />
-              </div>
-              <div>
-                <h1 className="text-base font-bold tracking-tight">SentinelGuard</h1>
-                <p className="text-[10px] text-ink-500 uppercase tracking-widest -mt-0.5">AI-Powered RTO Risk Engine</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className={`hidden sm:flex chip border ${
-                engineOnline === null
-                  ? 'bg-ink-800 text-ink-500 border-ink-700'
-                  : engineOnline
-                    ? 'bg-brand-500/10 text-brand-300 border-brand-500/20'
-                    : 'bg-danger-500/10 text-danger-400 border-danger-500/20'
-              }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${
-                  engineOnline === null ? 'bg-ink-500' : engineOnline ? 'bg-brand-400 animate-pulse' : 'bg-danger-400'
-                }`} />
-                {engineOnline === null ? 'Checking' : engineOnline ? 'Live' : 'Offline'}
+    <div className="min-h-screen bg-ink-950 text-ink-100">
+      {/* Unified Single Minimal Sticky Header */}
+      <header className="sticky top-0 z-40 border-b border-ink-800 bg-ink-950/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            className="flex items-center gap-2.5 text-left"
+            aria-label="SentinelGuard home"
+          >
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-ink-100 text-ink-950">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M12 3l7 3v5.5c0 4.4-3 8.2-7 9.5-4-1.3-7-5.1-7-9.5V6l7-3z" strokeLinejoin="round" />
+                <path d="M9.2 12.2l1.9 1.9 3.8-4" stroke="#f97316" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span className="flex flex-col leading-none">
+              <span className="text-[15px] font-semibold tracking-tight text-ink-100">
+                SentinelGuard
               </span>
-              <button
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-400 hover:text-ink-200 hover:bg-ink-800 transition-all duration-200"
-                aria-label="Toggle theme"
-              >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
+              <span className="mt-0.5 text-[10px] font-medium text-ink-500">
+                RTO risk engine
+              </span>
+            </span>
+          </button>
 
-      {/* Nav tabs */}
-      <nav className="sticky top-16 z-30 border-b border-ink-800 bg-ink-950/80 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex gap-1 overflow-x-auto scrollbar-thin">
-            {NAV.map(n => {
-              const Icon = n.icon;
-              const active = view === n.id;
+          {/* Primary Nav */}
+          <nav className="hidden items-center gap-6 text-[13px] font-medium md:flex" aria-label="Main">
+            {view === 'home' ? (
+              <a href="#how-it-works" className="text-ink-400 transition-colors hover:text-ink-100">
+                How it works
+              </a>
+            ) : null}
+            {NAV.map((item) => {
+              const active = view === item.id;
               return (
                 <button
-                  key={n.id}
-                  onClick={() => setView(n.id)}
-                  className={`flex items-center gap-2 px-4 py-3.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap ${
-                    active
-                      ? 'border-brand-500 text-brand-400'
-                      : 'border-transparent text-ink-400 hover:text-ink-200'
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateTo(item.id)}
+                  className={`transition-colors ${
+                    active ? 'font-semibold text-[#c2410c] dark:text-[#fb923c]' : 'text-ink-400 hover:text-ink-100'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  {n.label}
+                  {item.label}
                 </button>
               );
             })}
+          </nav>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-2.5">
+            {view !== 'home' ? (
+              <span
+                className={`hidden items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[10.5px] font-medium sm:inline-flex ${
+                  engineOnline === null
+                    ? 'border-ink-800 bg-ink-900 text-ink-500'
+                    : engineOnline
+                      ? 'border-[#99f6e4] bg-[#e6f4f1] text-[#0f766e] dark:border-[#2dd4bf]/30 dark:bg-[#2dd4bf]/10 dark:text-[#5eead4]'
+                      : 'border-danger-500/25 bg-danger-500/10 text-danger-400'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    engineOnline === null
+                      ? 'bg-ink-500'
+                      : engineOnline
+                        ? 'bg-[#0f766e] dark:bg-[#2dd4bf]'
+                        : 'bg-danger-400'
+                  }`}
+                />
+                {engineOnline === null ? 'API checking' : engineOnline ? 'API live' : 'API offline'}
+              </span>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-ink-700 bg-ink-900 text-ink-300 transition-colors hover:bg-ink-800/50 hover:text-ink-100"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            {view === 'home' ? (
+              <button
+                type="button"
+                onClick={() => navigateTo('demo')}
+                className="btn-primary h-9 px-4 text-[13px]"
+              >
+                Live demo
+              </button>
+            ) : null}
           </div>
         </div>
-      </nav>
 
-      {/* Main content */}
-      <main className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {view === 'demo' && <DemoHeader />}
-        {view === 'optimizer' && <OptimizerHeader />}
-        {view === 'batch' && <BatchHeader />}
-        {view === 'api' && <ApiHeader />}
-
-        <div className="mt-6">
-          {view === 'demo' && <LiveDemo />}
-          {view === 'optimizer' && <Optimizer />}
-          {view === 'batch' && <BatchSim />}
-          {view === 'api' && <ApiSandbox />}
+        {/* Mobile sub-nav */}
+        <div className="flex gap-1 overflow-x-auto border-t border-ink-800 px-4 py-2 md:hidden scrollbar-thin">
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${
+              view === 'home' ? 'bg-ink-900 text-ink-100 ring-1 ring-ink-700' : 'text-ink-400'
+            }`}
+          >
+            Home
+          </button>
+          {NAV.map((item) => {
+            const active = view === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateTo(item.id)}
+                className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${
+                  active ? 'bg-ink-900 text-[#c2410c] ring-1 ring-ink-700 dark:text-[#fb923c]' : 'text-ink-400'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
-      </main>
+      </header>
 
-      {/* Footer */}
-      <footer className="border-t border-ink-800 mt-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2 text-sm text-ink-500">
-              <Shield className="w-4 h-4 text-brand-500" />
-              <span>SentinelGuard — Preventing Return-to-Origin fraud with AI</span>
-            </div>
-            <div className="flex items-center gap-4 text-xs text-ink-600">
-              <span>Model v2.3.1</span>
-              <span>•</span>
-              <span>99.94% uptime</span>
-              <span>•</span>
-              <span>&lt;30ms p99 latency</span>
-            </div>
+      {/* Main */}
+      {view === 'home' ? (
+        <Landing onNavigate={navigateTo} />
+      ) : (
+        <main className="mx-auto max-w-6xl px-5 py-9 sm:px-8">
+          <div className="border-b border-ink-800 pb-6">
+            {view === 'demo' && (
+              <>
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500">
+                  Interactive scorer
+                </p>
+                <h1 className="font-display mt-1.5 text-[2.2rem] leading-none text-ink-100 sm:text-[2.6rem]">
+                  Live Risk Assessment
+                </h1>
+                <p className="mt-2 text-[14px] text-ink-400">
+                  Enter an order or choose a metro, rural, or suspicious preset to score it against
+                  the deployed API.
+                </p>
+              </>
+            )}
+            {view === 'optimizer' && (
+              <>
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500">
+                  Unit economics
+                </p>
+                <h1 className="font-display mt-1.5 text-[2.2rem] leading-none text-ink-100 sm:text-[2.6rem]">
+                  Cost-Benefit Optimizer
+                </h1>
+                <p className="mt-2 text-[14px] text-ink-400">
+                  Adjust order volume, AOV, and courier costs to model net rupee savings from RTO
+                  filtering.
+                </p>
+              </>
+            )}
+            {view === 'batch' && (
+              <>
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500">
+                  Stress test
+                </p>
+                <h1 className="font-display mt-1.5 text-[2.2rem] leading-none text-ink-100 sm:text-[2.6rem]">
+                  Batch Simulation
+                </h1>
+                <p className="mt-2 text-[14px] text-ink-400">
+                  Score hundreds of synthetic orders and review aggregate action splits.
+                </p>
+              </>
+            )}
+            {view === 'api' && (
+              <>
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500">
+                  Developer reference
+                </p>
+                <h1 className="font-display mt-1.5 text-[2.2rem] leading-none text-ink-100 sm:text-[2.6rem]">
+                  API Sandbox
+                </h1>
+                <p className="mt-2 text-[14px] text-ink-400">
+                  Explore request/response schemas and preview the Razorpay checkout integration.
+                </p>
+              </>
+            )}
           </div>
-        </div>
-      </footer>
-    </div>
-  );
-}
 
-function DemoHeader() {
-  return (
-    <div className="animate-fade-in">
-      <h2 className="text-2xl font-bold tracking-tight">Live Risk Assessment</h2>
-      <p className="text-sm text-ink-400 mt-1">
-        Enter a transaction or pick a preset scenario to see SentinelGuard score it in real time.
-      </p>
-    </div>
-  );
-}
-function OptimizerHeader() {
-  return (
-    <div className="animate-fade-in">
-      <h2 className="text-2xl font-bold tracking-tight">Cost-Benefit Optimizer</h2>
-      <p className="text-sm text-ink-400 mt-1">
-        Model your RTO losses and see how much SentinelGuard saves you. Adjust sliders to match your business.
-      </p>
-    </div>
-  );
-}
-function BatchHeader() {
-  return (
-    <div className="animate-fade-in">
-      <h2 className="text-2xl font-bold tracking-tight">Batch Simulation</h2>
-      <p className="text-sm text-ink-400 mt-1">
-        Run hundreds of transactions through the risk engine and review aggregate analytics.
-      </p>
-    </div>
-  );
-}
-function ApiHeader() {
-  return (
-    <div className="animate-fade-in">
-      <h2 className="text-2xl font-bold tracking-tight">API Sandbox</h2>
-      <p className="text-sm text-ink-400 mt-1">
-        Explore the API and configure your Razorpay integration for production use.
-      </p>
+          <div className="mt-7">
+            {view === 'demo' && <LiveDemo />}
+            {view === 'optimizer' && <Optimizer />}
+            {view === 'batch' && <BatchSim />}
+            {view === 'api' && <ApiSandbox />}
+          </div>
+        </main>
+      )}
     </div>
   );
 }

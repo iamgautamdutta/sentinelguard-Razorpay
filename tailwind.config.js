@@ -5,8 +5,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['Fraunces', 'Georgia', 'Cambria', 'serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
       },
       colors: {
         ink: {
@@ -21,27 +22,45 @@ export default {
           200: 'rgb(var(--ink-200) / <alpha-value>)',
           100: 'rgb(var(--ink-100) / <alpha-value>)',
         },
+        /* Logistics teal for safe/verified COD & prepaid */
         brand: {
-          50: '#ecfdf5', 100: '#d1fae5', 200: '#a7f3d0', 300: '#6ee7b7',
-          400: '#34d399', 500: '#10b981', 600: '#059669', 700: '#047857',
-          800: '#065f46', 900: '#064e3b',
+          50: '#f0fdfa',
+          100: '#ccfbf1',
+          200: '#99f6e4',
+          300: '#0f766e',
+          400: '#0f766e',
+          500: '#0f766e',
+          600: '#0d9488',
+          700: '#115e59',
+          800: '#134e4a',
+          900: '#042f2e',
+        },
+        /* Signal terracotta for RTO commerce accent */
+        terra: {
+          50: '#fff7ed',
+          100: '#ffedd5',
+          500: '#c2410c',
+          600: '#9a3412',
+          400: '#ea580c',
         },
         accent: {
-          400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb',
+          400: '#1d4ed8',
+          500: '#1d4ed8',
+          600: '#1e40af',
         },
-        warn: { 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
-        danger: { 400: '#f87171', 500: '#ef4444', 600: '#dc2626' },
+        warn: { 400: '#b45309', 500: '#d97706', 600: '#92400e' },
+        danger: { 400: '#b91c1c', 500: '#dc2626', 600: '#991b1b' },
       },
       animation: {
-        'fade-in': 'fadeIn 0.4s ease-out',
-        'slide-up': 'slideUp 0.5s ease-out',
-        'pulse-slow': 'pulse 3s ease-in-out infinite',
-        'shimmer': 'shimmer 2s linear infinite',
+        'fade-in': 'fadeIn 0.35s ease-out',
+        'slide-up': 'slideUp 0.4s cubic-bezier(0.22, 1, 0.36, 1)',
       },
       keyframes: {
         fadeIn: { from: { opacity: '0' }, to: { opacity: '1' } },
-        slideUp: { from: { opacity: '0', transform: 'translateY(16px)' }, to: { opacity: '1', transform: 'translateY(0)' } },
-        shimmer: { '0%': { backgroundPosition: '-1000px 0' }, '100%': { backgroundPosition: '1000px 0' } },
+        slideUp: {
+          from: { opacity: '0', transform: 'translateY(10px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
       },
     },
   },
