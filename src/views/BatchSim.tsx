@@ -10,6 +10,8 @@ export function BatchSim() {
   const [summary, setSummary] = useState<BatchSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [usedOffline, setUsedOffline] = useState(false);
+  const [failedCount, setFailedCount] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
   async function runBatch() {
@@ -17,12 +19,21 @@ export function BatchSim() {
     setResults([]);
     setSummary(null);
     setError(null);
+    setUsedOffline(false);
+    setFailedCount(0);
     try {
       const txns = generateBatch(batchSize);
-      const res = await simulateBatch(txns);
-      setResults(res);
-      setSummary(computeBatchSummary(res));
-      setToast(`Analyzed ${batchSize} orders`);
+      const out = await simulateBatch(txns, 6, { allowOfflineFallback: true });
+      setResults(out.results);
+      setSummary(computeBatchSummary(out.results));
+      setUsedOffline(out.usedOfflineFallback);
+      setFailedCount(out.failedCount);
+      setToast(
+        out.usedOfflineFallback
+          ? `Scored ${out.results.length} orders in offline sample mode`
+          : `Analyzed ${out.results.length} orders`,
+      );
+      setTimeout(() => setToast(null), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach risk engine');
     } finally {
@@ -92,8 +103,35 @@ export function BatchSim() {
         <div className="card p-8">
           <div className="flex items-center justify-center gap-3 text-ink-400">
             <div className="w-6 h-6 rounded-full border-2 border-ink-700 border-t-brand-500 animate-spin" />
-            <span className="text-sm">Processing {batchSize} orders in parallel…</span>
+            <span className="text-sm">Processing {batchSize} orders (max 6 concurrent)…</span>
           </div>
+        </div>
+      )}
+
+      {usedOffline && summary && !loading && (
+        <div className="card border-warn-500/35 bg-warn-500/10 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-warn-400">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>
+                <strong>Offline sample preview</strong> — the live API was unreachable, so these{' '}
+                {summary.total} orders were scored client-side (`offline-sample-v1`).
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={runBatch}
+              className="font-semibold underline underline-offset-2 hover:opacity-80"
+            >
+              Retry live API
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!usedOffline && failedCount > 0 && summary && !loading && (
+        <div className="card border-warn-500/35 bg-warn-500/10 p-3.5 text-xs text-warn-400">
+          Completed {summary.total} orders; {failedCount} individual request(s) failed and were skipped.
         </div>
       )}
 

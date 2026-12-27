@@ -2,6 +2,8 @@
 
 **Try it now:** [sentinelguard-phi.vercel.app](https://sentinelguard-phi.vercel.app)
 
+![SentinelGuard Preview](public/og-cover.png)
+
 SentinelGuard is live and fully functional — real LightGBM model, real address-quality scoring, and a real backend (no mocked data). Click a quick scenario preset (Safe Metro Buyer / Rural Buyer, Valid Address / Gibberish Address) on the **Live Demo** tab to see the risk engine score an order in real time, or explore the **Cost-Benefit**, **Batch Simulation**, and **API Sandbox** tabs for the full picture.
 
 ## 🛡️ About SentinelGuard
@@ -18,7 +20,7 @@ SentinelGuard is a real-time RTO (Return-to-Origin) risk engine built for Indian
 **The four views:**
 - **Live Demo** — score a single order in real time, with three preset scenarios (Safe Metro Buyer, Rural Buyer, Gibberish Address)
 - **Cost-Benefit Optimizer** — model your own RTO losses and see projected savings using the real trained model's metrics
-- **Batch Simulation** — run 50 synthetic orders through the engine at once and see the aggregate risk distribution
+- **Batch Simulation** — run up to 200 synthetic orders through the engine (capped at 6 concurrent requests with per-row resilience) and see the aggregate risk distribution. If the live backend is unreachable, Live Demo and Batch Simulation fall back transparently to a clearly badged offline sample mode (`offline-sample-v1`).
 - **API Sandbox** — explore the live `/api/predict` endpoint with real request/response examples
 
 ## 🐛 The Edge Case (found and fixed during development)

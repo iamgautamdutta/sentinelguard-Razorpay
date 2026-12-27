@@ -1,19 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
 import { TrendingDown, TrendingUp, Calculator, IndianRupee, Percent, Target, AlertCircle } from 'lucide-react';
-import type { OptimizerScenario, OptimizerResult } from '../types';
+import type { OptimizerScenario } from '../types';
 import { StatCard, ProgressBar } from '../components/ui';
 import { checkHealth, type HealthStatus } from '../api';
-
-function computeResult(s: OptimizerScenario): OptimizerResult {
-  const currentLoss = s.monthly_transactions * s.avg_ticket_size * (s.current_rto_rate / 100);
-  const projectedLoss = s.monthly_transactions * s.avg_ticket_size * (s.sentinelguard_rto_rate / 100);
-  const savings = currentLoss - projectedLoss;
-  const monthlyCost = s.monthly_transactions * s.fee_per_transaction;
-  const netMonthly = savings - monthlyCost;
-  const roi = monthlyCost > 0 ? (netMonthly / monthlyCost) * 100 : 0;
-  const payback_weeks = netMonthly > 0 ? (monthlyCost / netMonthly) * 4.3 : 0;
-  return { current_loss: currentLoss, projected_loss: projectedLoss, savings, roi, payback_weeks };
-}
+import { computeOptimizerResult as computeResult } from '../offline-engine';
 
 function fmt(n: number): string {
   if (n >= 1e7) return `₹${(n / 1e7).toFixed(2)} Cr`;
@@ -54,12 +44,14 @@ export function Optimizer() {
     <div className="space-y-6">
       {/* Engine metrics from health endpoint */}
       {healthError && (
-        <div className="card p-4 border-danger-500/20">
+        <div className="card border-warn-500/30 bg-warn-500/10 p-4">
           <div className="flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-danger-400 shrink-0" />
+            <AlertCircle className="w-5 h-5 text-warn-400 shrink-0" />
             <div>
-              <p className="text-sm font-medium text-danger-400">Unable to reach risk engine</p>
-              <p className="text-xs text-ink-500">{healthError}</p>
+              <p className="text-sm font-medium text-warn-400">Live API metrics unavailable</p>
+              <p className="text-xs text-ink-500">
+                The cost-benefit calculator below still works locally from your business parameters.
+              </p>
             </div>
           </div>
         </div>

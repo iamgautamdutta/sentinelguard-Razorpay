@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Zap, RotateCcw, CreditCard, Activity, Clock, Cpu, ChevronDown, ChevronUp, MapPin, Tag, AlertCircle } from 'lucide-react';
 import type { OrderInput, RiskAssessment } from '../types';
-import { assessOrder } from '../api';
+import { assessOrderWithFallback } from '../api';
 import { RiskGauge, ActionBadge, RiskLevelPill, ProgressBar, Toast } from '../components/ui';
 import { PaymentModal } from '../components/PaymentModal';
 
@@ -47,6 +47,7 @@ export function LiveDemo() {
   const [assessment, setAssessment] = useState<RiskAssessment | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offlineMode, setOfflineMode] = useState(false);
   const [expandedFactors, setExpandedFactors] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
@@ -55,11 +56,14 @@ export function LiveDemo() {
     setLoading(true);
     setAssessment(null);
     setError(null);
+    setOfflineMode(false);
     try {
-      const result = await assessOrder(order);
+      const { assessment: result, offline, liveError } = await assessOrderWithFallback(order);
       setAssessment(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to reach risk engine');
+      setOfflineMode(offline);
+      if (offline) {
+        setError(liveError ?? 'Live API unreachable');
+      }
     } finally {
       setLoading(false);
     }
@@ -306,7 +310,26 @@ export function LiveDemo() {
             </div>
           )}
 
-          {error && !loading && (
+          {offlineMode && assessment && !loading && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn-500/35 bg-warn-500/10 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-2 text-warn-400">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  <strong>Offline sample preview</strong> — live API unreachable
+                  {error ? ` (${error})` : ''}.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="font-semibold text-warn-400 underline underline-offset-2 hover:opacity-80"
+                onClick={runAssessment}
+              >
+                Retry live API
+              </button>
+            </div>
+          )}
+
+          {error && !assessment && !loading && (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="w-16 h-16 rounded-full bg-danger-500/10 flex items-center justify-center mb-4">
                 <AlertCircle className="w-8 h-8 text-danger-400" />

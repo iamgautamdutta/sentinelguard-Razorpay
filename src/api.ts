@@ -4,11 +4,13 @@ import type {
   SimulationResult,
   BatchSummary,
 } from './types';
+import { scoreOrderOffline } from './offline-engine';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL as string;
+const DEFAULT_BATCH_CONCURRENCY = 6;
 
 if (!API_BASE) {
-  console.warn('VITE_API_BASE_URL is not set — API calls will fail');
+  console.warn('VITE_API_BASE_URL is not set — live API calls will fall back to offline sample mode');
 }
 
 export interface HealthStatus {
@@ -21,48 +23,132 @@ export interface HealthStatus {
   net_savings_per_1000_orders: number;
 }
 
-export async function assessOrder(input: OrderInput): Promise<RiskAssessment> {
-  const res = await fetch(`${API_BASE}/api/predict`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
+export interface BatchRunOutput {
+  results: SimulationResult[];
+  failedCount: number;
+  usedOfflineFallback: boolean;
+}
+
+function withTimeout(ms: number): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), ms);
+  return { signal: controller.signal, cleanup: () => clearTimeout(id) };
+}
+
+export async function assessOrder(input: OrderInput, timeoutMs = 7000): Promise<RiskAssessment> {
+  if (!API_BASE) {
+    throw new Error('VITE_API_BASE_URL is not configured');
+  }
+  const { signal, cleanup } = withTimeout(timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE}/api/predict`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      signal,
+    });
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => res.statusText);
+      throw new Error(`Risk engine error (${res.status}): ${txt}`);
+    }
+
+    const data = await res.json();
+    if (!data || typeof data.final_risk_score !== 'number') {
+      throw new Error('Invalid response from risk engine');
+    }
+
+    return data as RiskAssessment;
+  } finally {
+    cleanup();
+  }
+}
+
+export async function assessOrderWithFallback(
+  input: OrderInput,
+): Promise<{ assessment: RiskAssessment; offline: boolean; liveError?: string }> {
+  try {
+    const assessment = await assessOrder(input);
+    return { assessment, offline: false };
+  } catch (err) {
+    return {
+      assessment: scoreOrderOffline(input),
+      offline: true,
+      liveError: err instanceof Error ? err.message : 'Unable to reach live risk engine',
+    };
+  }
+}
+
+export async function checkHealth(timeoutMs = 5000): Promise<HealthStatus> {
+  if (!API_BASE) {
+    throw new Error('VITE_API_BASE_URL is not configured');
+  }
+  const { signal, cleanup } = withTimeout(timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE}/api/health`, { signal });
+
+    if (!res.ok) {
+      throw new Error(`Health check failed (${res.status})`);
+    }
+
+    const data = await res.json();
+    if (!data || data.status !== 'ok') {
+      throw new Error('Risk engine unhealthy');
+    }
+
+    return data as HealthStatus;
+  } finally {
+    cleanup();
+  }
+}
+
+export async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<{ results: R[]; failedCount: number }> {
+  const safeLimit = Math.max(1, Math.min(limit, items.length || 1));
+  const out: (R | undefined)[] = new Array(items.length);
+  let cursor = 0;
+  let failedCount = 0;
+
+  async function next() {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      try {
+        out[idx] = await worker(items[idx], idx);
+      } catch {
+        failedCount++;
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: safeLimit }, () => next()));
+  return {
+    results: out.filter((item): item is R => item !== undefined),
+    failedCount,
+  };
+}
+
+export async function simulateBatch(
+  inputs: OrderInput[],
+  concurrency = DEFAULT_BATCH_CONCURRENCY,
+  options?: { allowOfflineFallback?: boolean },
+): Promise<BatchRunOutput> {
+  const { results, failedCount } = await runWithConcurrency(inputs, concurrency, async (i) => {
+    const a = await assessOrder(i);
+    return { input: i, assessment: a };
   });
 
-  if (!res.ok) {
-    const txt = await res.text().catch(() => res.statusText);
-    throw new Error(`Risk engine error (${res.status}): ${txt}`);
+  if (results.length === 0 && options?.allowOfflineFallback !== false) {
+    return {
+      results: inputs.map((input) => ({ input, assessment: scoreOrderOffline(input) })),
+      failedCount: 0,
+      usedOfflineFallback: true,
+    };
   }
 
-  const data = await res.json();
-  if (!data || typeof data.final_risk_score !== 'number') {
-    throw new Error('Invalid response from risk engine');
-  }
-
-  return data as RiskAssessment;
-}
-
-export async function checkHealth(): Promise<HealthStatus> {
-  const res = await fetch(`${API_BASE}/api/health`);
-
-  if (!res.ok) {
-    throw new Error(`Health check failed (${res.status})`);
-  }
-
-  const data = await res.json();
-  if (!data || data.status !== 'ok') {
-    throw new Error('Risk engine unhealthy');
-  }
-
-  return data as HealthStatus;
-}
-
-export async function simulateBatch(inputs: OrderInput[]): Promise<SimulationResult[]> {
-  const results = await Promise.all(
-    inputs.map(i =>
-      assessOrder(i).then(a => ({ input: i, assessment: a })),
-    ),
-  );
-  return results;
+  return { results, failedCount, usedOfflineFallback: false };
 }
 
 export function computeBatchSummary(results: SimulationResult[]): BatchSummary {
