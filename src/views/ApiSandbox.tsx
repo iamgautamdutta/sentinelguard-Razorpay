@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
-import { Terminal, Copy, Check, Code2, Zap, AlertCircle, Loader2 } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Terminal, Copy, Check, Code2, Zap, AlertCircle, Loader2, RotateCcw } from 'lucide-react';
+import { assessOrderWithFallback } from '../api';
+import type { OrderInput } from '../types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string) || 'https://<your-api-host>/functions/v1/api';
-const HAS_API_BASE = Boolean(import.meta.env.VITE_API_BASE_URL);
 
-const SAMPLE_BODY = {
+const SAMPLE_BODY: OrderInput = {
   cart_value: 2499,
   order_hour: 23,
   is_new_customer: true,
@@ -46,36 +47,25 @@ export function ApiSandbox() {
   const [tab, setTab] = useState<Tab>('curl');
   const [copied, setCopied] = useState(false);
   const [response, setResponse] = useState<string | null>(null);
-  const [responseStatus, setResponseStatus] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [responseStatus, setResponseStatus] = useState<'loading' | 'ok' | 'offline'>('loading');
+  const [liveError, setLiveError] = useState<string | null>(null);
 
-
-  useEffect(() => {
-    if (!HAS_API_BASE) {
-      setResponse('VITE_API_BASE_URL is not configured in this local environment.');
-      setResponseStatus('error');
-      return;
-    }
+  const runSample = useCallback(() => {
     let cancelled = false;
     setResponseStatus('loading');
-    fetch(`${API_BASE}/api/predict`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(SAMPLE_BODY),
-    })
-      .then(async res => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (cancelled) return;
-        setResponse(JSON.stringify(data, null, 2));
-        setResponseStatus('ok');
-      })
-      .catch(err => {
-        if (cancelled) return;
-        setResponse(err.message || 'Unable to reach risk engine');
-        setResponseStatus('error');
-      });
-    return () => { cancelled = true; };
+    setLiveError(null);
+    assessOrderWithFallback(SAMPLE_BODY).then(({ assessment, offline, liveError: err }) => {
+      if (cancelled) return;
+      setResponse(JSON.stringify(assessment, null, 2));
+      setResponseStatus(offline ? 'offline' : 'ok');
+      setLiveError(offline ? err ?? 'Live API unreachable' : null);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  useEffect(() => runSample(), [runSample]);
 
   function copy(text: string) {
     navigator.clipboard.writeText(text);
@@ -114,6 +104,7 @@ export function ApiSandbox() {
             <button
               onClick={() => copy(CODE_SAMPLES[tab])}
               className="absolute top-3 right-3 p-2 rounded-lg bg-ink-800/80 hover:bg-ink-700 transition-colors"
+              aria-label="Copy code sample"
             >
               {copied ? <Check className="w-4 h-4 text-brand-400" /> : <Copy className="w-4 h-4 text-ink-400" />}
             </button>
@@ -124,14 +115,16 @@ export function ApiSandbox() {
         <div className="card overflow-hidden">
           <div className="flex items-center gap-2 p-4 border-b border-ink-800">
             <Code2 className="w-5 h-5 text-brand-400" />
-            <h3 className="font-semibold text-sm">Live Response</h3>
+            <h3 className="font-semibold text-sm">
+              {responseStatus === 'offline' ? 'Sample Response' : 'Live Response'}
+            </h3>
             <span className={`ml-auto chip border ${
               responseStatus === 'ok' ? 'bg-brand-500/15 text-brand-300 border-brand-500/30'
-              : responseStatus === 'error' ? 'bg-danger-500/15 text-danger-400 border-danger-500/30'
+              : responseStatus === 'offline' ? 'bg-warn-500/15 text-warn-400 border-warn-500/30'
               : 'bg-ink-800 text-ink-500 border-ink-700'
             }`}>
               {responseStatus === 'ok' ? '200 OK'
-              : responseStatus === 'error' ? 'Error'
+              : responseStatus === 'offline' ? 'Offline sample'
               : 'Loading…'}
             </span>
           </div>
@@ -140,16 +133,25 @@ export function ApiSandbox() {
               <Loader2 className="w-5 h-5 text-ink-500 animate-spin" />
             </div>
           )}
-          {responseStatus === 'error' && (
-            <div className="p-6 flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-danger-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-danger-400 mb-1">Unable to reach risk engine</p>
-                <p className="text-xs text-ink-500 font-mono">{response}</p>
+          {responseStatus === 'offline' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warn-500/25 bg-warn-500/10 px-4 py-2.5 text-xs text-warn-400">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  Live API unreachable{liveError ? ` (${liveError})` : ''} — showing{' '}
+                  <code>offline-sample-v1</code> output.
+                </span>
               </div>
+              <button
+                type="button"
+                onClick={runSample}
+                className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 hover:opacity-80"
+              >
+                <RotateCcw className="h-3 w-3" /> Retry live API
+              </button>
             </div>
           )}
-          {responseStatus === 'ok' && (
+          {(responseStatus === 'ok' || responseStatus === 'offline') && (
             <pre className="p-4 text-xs font-mono text-ink-300 overflow-x-auto scrollbar-thin leading-relaxed">
               <code>{response}</code>
             </pre>
