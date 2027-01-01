@@ -1,8 +1,10 @@
-import { useState } from 'react';
-import { Play, Download, Layers, PieChart, Gauge, Clock, ShieldCheck, AlertTriangle, ShieldX, AlertCircle } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Play, Download, Layers, PieChart, Gauge, Clock, ShieldCheck, AlertTriangle, ShieldX, AlertCircle, Search, X } from 'lucide-react';
 import type { SimulationResult, BatchSummary } from '../types';
 import { simulateBatch, computeBatchSummary, generateBatch } from '../api';
 import { StatCard, RiskLevelPill, ProgressBar, Toast } from '../components/ui';
+
+type FilterTab = 'all' | 'allowed' | 'review' | 'blocked' | 'rural';
 
 export function BatchSim() {
   const [batchSize, setBatchSize] = useState(50);
@@ -13,6 +15,33 @@ export function BatchSim() {
   const [usedOffline, setUsedOffline] = useState(false);
   const [failedCount, setFailedCount] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [filterTab, setFilterTab] = useState<FilterTab>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [inspected, setInspected] = useState<SimulationResult | null>(null);
+
+  const filteredResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return results.filter((r) => {
+      if (filterTab === 'allowed' && r.assessment.action !== 'ALLOW_COD') return false;
+      if (filterTab === 'blocked' && r.assessment.action !== 'BLOCK_COD') return false;
+      if (
+        filterTab === 'review' &&
+        (r.assessment.action === 'ALLOW_COD' || r.assessment.action === 'BLOCK_COD')
+      ) {
+        return false;
+      }
+      if (filterTab === 'rural' && r.assessment.address_reason !== 'rural_fallback_applied') {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        r.assessment.transaction_id.toLowerCase().includes(q) ||
+        r.input.pincode.includes(q) ||
+        r.input.category.toLowerCase().includes(q) ||
+        r.input.delivery_address.toLowerCase().includes(q)
+      );
+    });
+  }, [results, filterTab, searchQuery]);
 
   async function runBatch() {
     setLoading(true);
@@ -190,14 +219,56 @@ export function BatchSim() {
 
           {/* Results table */}
           <div className="card overflow-hidden">
-            <div className="p-4 border-b border-ink-800">
-              <h3 className="font-semibold text-sm">Transaction Log</h3>
+            <div className="flex flex-col gap-3 border-b border-ink-800 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="font-semibold text-sm">Transaction Log</h3>
+                <p className="text-[11.5px] text-ink-500">
+                  Showing {filteredResults.length} of {results.length} orders · click any row to inspect signals
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap gap-1">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'allowed', label: 'Allowed' },
+                      { id: 'review', label: 'Review' },
+                      { id: 'blocked', label: 'Blocked' },
+                      { id: 'rural', label: 'Rural fallback' },
+                    ] as { id: FilterTab; label: string }[]
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setFilterTab(t.id)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        filterTab === t.id
+                          ? 'bg-[#0f766e] text-white dark:bg-[#2dd4bf] dark:text-[#0d1117]'
+                          : 'bg-ink-800 text-ink-400 hover:text-ink-200'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
+                  <input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Order ID, PIN, category…"
+                    aria-label="Filter batch orders"
+                    className="h-8 w-44 rounded-md border border-ink-700 bg-ink-900 pl-8 pr-2 text-xs text-ink-100 placeholder:text-ink-500 focus:border-[#c2410c] focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
             <div className="max-h-96 overflow-y-auto scrollbar-thin">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-ink-900/95 backdrop-blur-sm">
                   <tr className="text-left text-xs text-ink-500 uppercase tracking-wider">
                     <th className="px-4 py-3 font-medium">Order ID</th>
+                    <th className="px-4 py-3 font-medium">PIN</th>
                     <th className="px-4 py-3 font-medium">Cart Value</th>
                     <th className="px-4 py-3 font-medium">Category</th>
                     <th className="px-4 py-3 font-medium">Score</th>
@@ -207,39 +278,115 @@ export function BatchSim() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-800/60">
-                  {results.map((r, i) => (
-                    <tr key={i} className="hover:bg-ink-800/30 transition-colors">
-                      <td className="px-4 py-3 font-mono text-xs text-ink-400">{r.assessment.transaction_id}</td>
-                      <td className="px-4 py-3 tabular-nums">₹{r.input.cart_value.toLocaleString('en-IN')}</td>
-                      <td className="px-4 py-3 capitalize text-xs">{r.input.category}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono tabular-nums w-8">{r.assessment.final_risk_score}</span>
-                          <div className="w-16">
-                            <ProgressBar
-                              value={r.assessment.final_risk_score}
-                              color={r.assessment.final_risk_score >= 75 ? '#ef4444' : r.assessment.final_risk_score >= 55 ? '#f59e0b' : r.assessment.final_risk_score >= 35 ? '#fbbf24' : '#10b981'}
-                            />
-                          </div>
-                        </div>
+                  {filteredResults.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-8 text-center text-xs text-ink-500">
+                        No batch orders match your current filter.
                       </td>
-                      <td className="px-4 py-3"><RiskLevelPill level={r.assessment.risk_level} /></td>
-                      <td className="px-4 py-3">
-                        <span className={`text-xs font-medium ${
-                          r.assessment.action === 'ALLOW_COD' ? 'text-brand-400'
-                          : r.assessment.action === 'BLOCK_COD' ? 'text-danger-400'
-                          : 'text-warn-400'
-                        }`}>
-                          {r.assessment.action}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-ink-500">{r.assessment.processing_time_ms}ms</td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredResults.map((r) => (
+                      <tr
+                        key={r.assessment.transaction_id}
+                        onClick={() => setInspected(r)}
+                        className="cursor-pointer hover:bg-ink-800/40 transition-colors"
+                      >
+                        <td className="px-4 py-3 font-mono text-xs text-ink-400">{r.assessment.transaction_id}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-ink-400">{r.input.pincode}</td>
+                        <td className="px-4 py-3 tabular-nums">₹{r.input.cart_value.toLocaleString('en-IN')}</td>
+                        <td className="px-4 py-3 capitalize text-xs">{r.input.category}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono tabular-nums w-8">{r.assessment.final_risk_score}</span>
+                            <div className="w-16">
+                              <ProgressBar
+                                value={r.assessment.final_risk_score}
+                                color={r.assessment.final_risk_score >= 75 ? '#ef4444' : r.assessment.final_risk_score >= 55 ? '#f59e0b' : r.assessment.final_risk_score >= 35 ? '#fbbf24' : '#10b981'}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3"><RiskLevelPill level={r.assessment.risk_level} /></td>
+                        <td className="px-4 py-3">
+                          <span className={`text-xs font-medium ${
+                            r.assessment.action === 'ALLOW_COD' ? 'text-brand-400'
+                            : r.assessment.action === 'BLOCK_COD' ? 'text-danger-400'
+                            : 'text-warn-400'
+                          }`}>
+                            {r.assessment.action}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-ink-500">{r.assessment.processing_time_ms}ms</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
+
+          {inspected && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-[#141619]/55 p-4 backdrop-blur-[2px]"
+              onClick={() => setInspected(null)}
+              role="dialog"
+              aria-modal="true"
+            >
+              <div
+                className="sg-sheet w-full max-w-md rounded-xl p-6"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3 border-b border-ink-800 pb-4">
+                  <div>
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-ink-500">
+                      {inspected.assessment.transaction_id} · PIN {inspected.input.pincode}
+                    </p>
+                    <h4 className="mt-1 text-base font-semibold text-ink-100 capitalize">
+                      {inspected.input.category} · ₹{inspected.input.cart_value.toLocaleString('en-IN')}
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspected(null)}
+                    className="rounded p-1 text-ink-400 hover:bg-ink-800 hover:text-ink-100"
+                    aria-label="Close order details"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-4 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <RiskLevelPill level={inspected.assessment.risk_level} />
+                    <span className="font-mono text-sm font-semibold text-ink-100">
+                      Score {inspected.assessment.final_risk_score}/100
+                    </span>
+                  </div>
+                  <div className="rounded-lg border border-ink-800 bg-ink-950/60 p-3">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-ink-500">Address</p>
+                    <p className="mt-1 text-ink-200 leading-relaxed">{inspected.input.delivery_address}</p>
+                    <p className="mt-2 font-mono text-[11px] text-brand-400">
+                      reason: {inspected.assessment.address_reason}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                    <div className="rounded border border-ink-800 p-2">
+                      ML Risk: <strong>{inspected.assessment.ml_risk_score}</strong>
+                    </div>
+                    <div className="rounded border border-ink-800 p-2">
+                      Address Score: <strong>{inspected.assessment.address_score}</strong>
+                    </div>
+                    <div className="rounded border border-ink-800 p-2">
+                      House #: <strong>{inspected.assessment.address_signals.house_number ? 'yes' : 'no'}</strong>
+                    </div>
+                    <div className="rounded border border-ink-800 p-2">
+                      Landmark: <strong>{inspected.assessment.address_signals.landmark ? 'yes' : 'no'}</strong>
+                    </div>
+                  </div>
+                  <p className="text-ink-400 leading-relaxed">{inspected.assessment.message}</p>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
 

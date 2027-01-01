@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { TrendingDown, TrendingUp, Calculator, IndianRupee, Percent, Target, AlertCircle } from 'lucide-react';
+import { TrendingDown, TrendingUp, Calculator, IndianRupee, Percent, Target, AlertCircle, Copy, Download, Check } from 'lucide-react';
 import type { OptimizerScenario } from '../types';
 import { StatCard, ProgressBar } from '../components/ui';
 import { checkHealth, type HealthStatus } from '../api';
@@ -22,6 +22,7 @@ export function Optimizer() {
   });
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,6 +33,54 @@ export function Optimizer() {
   }, []);
 
   const result = useMemo(() => computeResult(scenario), [scenario]);
+
+  const netMonthly = result.savings - scenario.monthly_transactions * scenario.fee_per_transaction;
+
+  async function copySummary() {
+    const lines = [
+      `SentinelGuard ROI Estimate — ${scenario.label}`,
+      `Monthly Orders: ${scenario.monthly_transactions.toLocaleString('en-IN')} | AOV: ₹${scenario.avg_ticket_size.toLocaleString('en-IN')}`,
+      `RTO Rate: ${scenario.current_rto_rate.toFixed(1)}% -> ${scenario.sentinelguard_rto_rate.toFixed(1)}%`,
+      `Current Monthly Loss: ${fmt(result.current_loss)}`,
+      `Projected Monthly Loss: ${fmt(result.projected_loss)}`,
+      `Gross Savings: ${fmt(result.savings)} / month`,
+      `Net Monthly Benefit: ${fmt(netMonthly)} / month`,
+      `ROI: ${result.roi.toFixed(0)}% | Payback: ${result.payback_weeks > 0 ? `${result.payback_weeks.toFixed(1)} wks` : 'N/A'}`,
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
+  function exportCsv() {
+    const rows = [
+      ['Metric', 'Value'],
+      ['Scenario', scenario.label],
+      ['Monthly Transactions', String(scenario.monthly_transactions)],
+      ['Avg Ticket Size (INR)', String(scenario.avg_ticket_size)],
+      ['Current RTO Rate (%)', scenario.current_rto_rate.toFixed(1)],
+      ['SentinelGuard RTO Rate (%)', scenario.sentinelguard_rto_rate.toFixed(1)],
+      ['Fee per Transaction (INR)', scenario.fee_per_transaction.toFixed(2)],
+      ['Current Monthly Loss (INR)', String(Math.round(result.current_loss))],
+      ['Projected Monthly Loss (INR)', String(Math.round(result.projected_loss))],
+      ['Gross Monthly Savings (INR)', String(Math.round(result.savings))],
+      ['Net Monthly Benefit (INR)', String(Math.round(netMonthly))],
+      ['ROI (%)', result.roi.toFixed(1)],
+      ['Payback (weeks)', result.payback_weeks.toFixed(1)],
+    ];
+    const csv = rows.map(r => r.map(v => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sentinelguard-roi.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const presets = [
     { label: 'Small merchant', monthly_transactions: 5000, avg_ticket_size: 800, current_rto_rate: 3.0, sentinelguard_rto_rate: 0.8, fee_per_transaction: 0.25 },
@@ -173,9 +222,28 @@ export function Optimizer() {
             />
           </div>
           <div className="card p-6 border-brand-500/20">
-            <div className="flex items-center gap-2 mb-4">
-              <TrendingUp className="w-5 h-5 text-brand-400" />
-              <h3 className="font-semibold">Monthly Savings</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-brand-400" />
+                <h3 className="font-semibold">Monthly Savings</h3>
+              </div>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void copySummary()}
+                  className="inline-flex items-center gap-1 rounded-md border border-ink-700 bg-ink-900 px-2.5 py-1 text-[11px] font-medium text-ink-300 transition-colors hover:border-ink-600 hover:text-ink-100"
+                >
+                  {copiedSummary ? <Check className="w-3 h-3 text-brand-400" /> : <Copy className="w-3 h-3" />}
+                  {copiedSummary ? 'Copied' : 'Copy ₹'}
+                </button>
+                <button
+                  type="button"
+                  onClick={exportCsv}
+                  className="inline-flex items-center gap-1 rounded-md border border-ink-700 bg-ink-900 px-2.5 py-1 text-[11px] font-medium text-ink-300 transition-colors hover:border-ink-600 hover:text-ink-100"
+                >
+                  <Download className="w-3 h-3" /> CSV
+                </button>
+              </div>
             </div>
             <div className="text-4xl font-bold text-brand-400 tabular-nums mb-4">
               {fmt(result.savings)}

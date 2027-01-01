@@ -297,7 +297,7 @@ export function Landing({
                   <p className="mt-1 font-mono text-[32px] font-semibold leading-none tracking-tight text-ink-100 tabular-nums">
                     {scenario.amount}
                   </p>
-                  <p className="mt-2 truncate font-mono text-[11px] text-ink-500 max-w-[260px]">
+                  <p className="mt-2 max-w-[290px] font-mono text-[11px] leading-snug text-ink-500">
                     “{scenario.address}”
                   </p>
                 </div>

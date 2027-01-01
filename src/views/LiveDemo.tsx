@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Zap, RotateCcw, CreditCard, Activity, Clock, Cpu, ChevronDown, ChevronUp, MapPin, Tag, AlertCircle } from 'lucide-react';
+import { Zap, RotateCcw, CreditCard, Activity, Clock, Cpu, ChevronDown, ChevronUp, MapPin, Tag, AlertCircle, Link2, Trash2 } from 'lucide-react';
 import type { OrderInput, RiskAssessment } from '../types';
 import { assessOrderWithFallback } from '../api';
 import { RiskGauge, ActionBadge, RiskLevelPill, ProgressBar, Toast } from '../components/ui';
@@ -40,10 +40,54 @@ function makeOrder(overrides: Partial<OrderInput>): OrderInput {
 }
 
 const CATEGORIES: OrderInput['category'][] = ['fashion', 'electronics', 'home', 'beauty', 'grocery', 'footwear'];
+const PAYMENTS: OrderInput['payment_method_chosen'][] = ['COD', 'UPI', 'Card'];
 const TIER_LABELS: Record<number, string> = { 1: 'Tier 1 (Metro)', 2: 'Tier 2 (City)', 3: 'Tier 3 (Rural)' };
+const HISTORY_KEY = 'sg-recent-checks-v1';
+
+interface RecentCheck {
+  id: string;
+  at: string;
+  offline: boolean;
+  order: OrderInput;
+  assessment: RiskAssessment;
+}
+
+function readInitialOrder(): OrderInput {
+  if (typeof window === 'undefined') return makeOrder(PRESETS.safe);
+  const params = new URLSearchParams(window.location.search);
+  const preset = params.get('preset');
+  const base = preset && PRESETS[preset] ? makeOrder(PRESETS[preset]) : makeOrder(PRESETS.safe);
+  const val = Number(params.get('val'));
+  const hr = Number(params.get('hr'));
+  const tier = Number(params.get('tier'));
+  const pay = params.get('pay') as OrderInput['payment_method_chosen'] | null;
+  const cat = params.get('cat') as OrderInput['category'] | null;
+  return {
+    ...base,
+    pincode: params.get('pin') || base.pincode,
+    cart_value: Number.isFinite(val) && val > 0 ? val : base.cart_value,
+    order_hour: Number.isFinite(hr) && hr >= 0 && hr <= 23 ? hr : base.order_hour,
+    pincode_tier: tier === 1 || tier === 2 || tier === 3 ? tier : base.pincode_tier,
+    payment_method_chosen: pay && PAYMENTS.includes(pay) ? pay : base.payment_method_chosen,
+    category: cat && CATEGORIES.includes(cat) ? cat : base.category,
+    delivery_address: params.get('addr') ?? base.delivery_address,
+    is_new_customer: params.has('new') ? params.get('new') === '1' : base.is_new_customer,
+  };
+}
+
+function loadHistory(): RecentCheck[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentCheck[]).slice(0, 10) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function LiveDemo() {
-  const [order, setOrder] = useState<OrderInput>(() => makeOrder(PRESETS.safe));
+  const [order, setOrder] = useState<OrderInput>(readInitialOrder);
   const [assessment, setAssessment] = useState<RiskAssessment | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +95,49 @@ export function LiveDemo() {
   const [expandedFactors, setExpandedFactors] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [history, setHistory] = useState<RecentCheck[]>(loadHistory);
+
+  function saveToHistory(entry: RecentCheck) {
+    setHistory((prev) => {
+      const next = [entry, ...prev].slice(0, 10);
+      try {
+        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function clearHistory() {
+    setHistory([]);
+    try {
+      window.localStorage.removeItem(HISTORY_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    showToast('Recent checks cleared');
+  }
+
+  async function copyScenarioLink() {
+    const params = new URLSearchParams({
+      pin: order.pincode,
+      val: String(order.cart_value),
+      tier: String(order.pincode_tier),
+      pay: order.payment_method_chosen,
+      cat: order.category,
+      hr: String(order.order_hour),
+      new: order.is_new_customer ? '1' : '0',
+      addr: order.delivery_address,
+    });
+    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}#demo`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Scenario link copied');
+    } catch {
+      showToast('Could not copy link');
+    }
+  }
 
   async function runAssessment() {
     setLoading(true);
@@ -61,6 +148,13 @@ export function LiveDemo() {
       const { assessment: result, offline, liveError } = await assessOrderWithFallback(order);
       setAssessment(result);
       setOfflineMode(offline);
+      saveToHistory({
+        id: result.transaction_id,
+        at: new Date().toISOString(),
+        offline,
+        order: { ...order },
+        assessment: result,
+      });
       if (offline) {
         setError(liveError ?? 'Live API unreachable');
       }
@@ -82,21 +176,31 @@ export function LiveDemo() {
   return (
     <div className="space-y-6">
       {/* Preset selector */}
-      <div className="flex flex-wrap gap-2">
-        <span className="text-xs text-ink-500 self-center mr-1">Quick scenarios:</span>
-        {[
-          { key: 'safe', label: 'Safe Metro Buyer', color: 'text-brand-400 border-brand-500/30 bg-brand-500/10' },
-          { key: 'rural', label: 'Rural Buyer, Valid Address', color: 'text-warn-400 border-warn-500/30 bg-warn-500/10' },
-          { key: 'gibberish', label: 'Gibberish Address', color: 'text-danger-400 border-danger-500/30 bg-danger-500/10' },
-        ].map(p => (
-          <button
-            key={p.key}
-            onClick={() => loadPreset(p.key)}
-            className={`chip border transition-all hover:scale-105 ${p.color}`}
-          >
-            {p.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          <span className="text-xs text-ink-500 self-center mr-1">Quick scenarios:</span>
+          {[
+            { key: 'safe', label: 'Safe Metro Buyer', color: 'text-brand-400 border-brand-500/30 bg-brand-500/10' },
+            { key: 'rural', label: 'Rural Buyer, Valid Address', color: 'text-warn-400 border-warn-500/30 bg-warn-500/10' },
+            { key: 'gibberish', label: 'Gibberish Address', color: 'text-danger-400 border-danger-500/30 bg-danger-500/10' },
+          ].map(p => (
+            <button
+              key={p.key}
+              onClick={() => loadPreset(p.key)}
+              className={`chip border transition-all hover:scale-105 ${p.color}`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => void copyScenarioLink()}
+          className="inline-flex items-center gap-1.5 rounded-md border border-ink-700 bg-ink-900 px-3 py-1.5 text-xs font-medium text-ink-300 transition-colors hover:border-ink-600 hover:text-ink-100"
+        >
+          <Link2 className="h-3.5 w-3.5" />
+          Copy scenario link
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -456,6 +560,62 @@ export function LiveDemo() {
           )}
         </div>
       </div>
+
+      {history.length > 0 && (
+        <div className="card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-ink-800 px-5 py-3.5">
+            <div>
+              <h3 className="text-sm font-semibold">Recent checks</h3>
+              <p className="text-xs text-ink-500">Click any entry to reload its inputs and risk breakdown.</p>
+            </div>
+            <button
+              type="button"
+              onClick={clearHistory}
+              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-ink-400 transition-colors hover:bg-ink-800 hover:text-danger-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Clear
+            </button>
+          </div>
+          <div className="divide-y divide-ink-800/70">
+            {history.map((item) => (
+              <button
+                key={`${item.id}-${item.at}`}
+                type="button"
+                onClick={() => {
+                  setOrder(item.order);
+                  setAssessment(item.assessment);
+                  setOfflineMode(item.offline);
+                  setError(item.offline ? 'Loaded from offline sample history' : null);
+                }}
+                className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-3 text-left text-xs transition-colors hover:bg-ink-800/35"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="font-mono text-ink-400">PIN {item.order.pincode}</span>
+                  <span className="font-medium text-ink-200 tabular-nums">
+                    ₹{item.order.cart_value.toLocaleString('en-IN')}
+                  </span>
+                  <span className="truncate text-ink-500 capitalize">{item.order.category} · {item.order.payment_method_chosen}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                      item.offline
+                        ? 'bg-warn-500/15 text-warn-400'
+                        : 'bg-brand-500/15 text-brand-400'
+                    }`}
+                  >
+                    {item.offline ? 'Offline' : 'Live'}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="font-mono font-semibold text-ink-100 tabular-nums">
+                    {item.assessment.final_risk_score}/100
+                  </span>
+                  <RiskLevelPill level={item.assessment.risk_level} />
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <PaymentModal
         open={payOpen}
