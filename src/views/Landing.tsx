@@ -580,7 +580,9 @@ export function Landing({
               GitHub <ArrowUpRight className="h-3.5 w-3.5" />
             </a>
           </div>
-          <p className="text-[12px] text-ink-500">Built by Gautam Dutta</p>
+          <p className="font-mono text-[11px] text-ink-500">
+            MIT · Built by Gautam Dutta · 2027
+          </p>
         </div>
       </footer>
     </div>
